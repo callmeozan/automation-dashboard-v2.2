@@ -1,6 +1,5 @@
-const CACHE_NAME = "autodash-v3"; // Naikkan versi agar cache lama bersih
+const CACHE_NAME = "autodash-v4"; // Naikkan versi agar cache lama bersih
 const urlsToCache = [
-  "./",
   "./manifest.json",
   "./image/icon.png"
 ];
@@ -33,29 +32,35 @@ self.addEventListener("activate", (event) => {
   self.clients.claim();
 });
 
-// 3. Fetch (Strategi: Network First, Falling Back to Cache)
+// 3. Fetch (Hanya cache aset statis, JANGAN cache halaman PHP)
 self.addEventListener("fetch", (event) => {
-  // Abaikan request selain GET (misal POST form login, upload manual)
   if (event.request.method !== 'GET') {
     return;
   }
 
   const url = new URL(event.request.url);
 
-  // KUNCI PERBAIKAN: Abaikan request non-HTTP/HTTPS (misal chrome-extension://)
-  if (event.request.url.protocol.startsWith('http')) {
+  // Abaikan request non-HTTP/HTTPS (seperti chrome-extension://)
+  if (!url.protocol.startsWith('http')) {
+    return;
+  }
+
+  // JANGAN cache halaman PHP, navigasi HTML, atau folder root agar session login tidak nyangkut
+  if (
+    event.request.mode === 'navigate' ||
+    url.pathname.endsWith('.php') ||
+    url.pathname.endsWith('/')
+  ) {
     return;
   }
 
   event.respondWith(
     fetch(event.request)
       .then((response) => {
-        // Cek apakah response valid
         if (!response || response.status !== 200 || response.type !== 'basic') {
           return response;
         }
 
-        // Simpan salinan ke cache
         const responseToCache = response.clone();
         caches.open(CACHE_NAME).then((cache) => {
           cache.put(event.request, responseToCache);
@@ -64,7 +69,6 @@ self.addEventListener("fetch", (event) => {
         return response;
       })
       .catch(() => {
-        // Jika offline, fallback ke cache
         return caches.match(event.request);
       })
   );

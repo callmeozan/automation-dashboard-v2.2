@@ -1,9 +1,32 @@
 <!-- username = admin -->
 <!-- password = admin85296 -->
 <?php
-session_start();
+// session_start();
+// // Kalau sudah login, lempar langsung ke dashboard
+// if (isset($_SESSION['user_id'])) {
+//     header("Location: dashboard.php");
+//     exit();
+// }
+$sessionLifetime = 604800; // 7 hari
+ini_set('session.gc_maxlifetime', $sessionLifetime);
+ini_set('session.cookie_lifetime', $sessionLifetime);
+
+if (session_status() === PHP_SESSION_NONE) {
+    session_set_cookie_params([
+        'lifetime' => $sessionLifetime,
+        'path'     => '/',
+        'httponly' => true,
+        'samesite' => 'Lax'
+    ]);
+    session_start();
+}
+
+// Cegah browser menyimpan cache halaman login
+header("Cache-Control: no-store, no-cache, must-revalidate, max-age=0");
+header("Pragma: no-cache");
+
 // Kalau sudah login, lempar langsung ke dashboard
-if (isset($_SESSION['user_id'])) {
+if (isset($_SESSION['user_id']) && !empty($_SESSION['user_id'])) {
     header("Location: dashboard.php");
     exit();
 }

@@ -97,7 +97,7 @@ $current_page = basename($_SERVER['PHP_SELF']);
             </a>
         <?php endif; ?>
 
-        <a href="logout.php" class="nav-item text-slate-400 hover:text-red-400 transition">
+        <a href="logout.php" data-turbo="false" class="nav-item text-slate-400 hover:text-red-400 transition">
             <i class="fas fa-solid fa-right-from-bracket w-6"></i>
             <span>Logout</span>
         </a>
