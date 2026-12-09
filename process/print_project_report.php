@@ -142,6 +142,38 @@ if (!empty($selected_ids)) {
     }
 }
 
+$prep_starts_safe = is_array($prep_start_dates) ? $prep_start_dates : [];
+$prep_ends_safe   = is_array($prep_end_dates) ? $prep_end_dates : [];
+
+$exec_starts_flat = [];
+if (is_array($exec_start_dates)) {
+    foreach ($exec_start_dates as $arr) {
+        if (is_array($arr)) {
+            $exec_starts_flat = array_merge($exec_starts_flat, $arr);
+        }
+    }
+}
+
+$exec_ends_flat = [];
+if (is_array($exec_end_dates)) {
+    foreach ($exec_end_dates as $arr) {
+        if (is_array($arr)) {
+            $exec_ends_flat = array_merge($exec_ends_flat, $arr);
+        }
+    }
+}
+
+foreach (array_merge($prep_starts_safe, $exec_starts_flat) as $d_start) {
+    if (!empty($d_start) && (!$start_date_min || strtotime($d_start) < strtotime($start_date_min))) {
+        $start_date_min = $d_start;
+    }
+}
+foreach (array_merge($prep_ends_safe, $exec_ends_flat) as $d_end) {
+    if (!empty($d_end) && (!$end_date_max || strtotime($d_end) > strtotime($end_date_max))) {
+        $end_date_max = $d_end;
+    }
+}
+
 // Fallback jika tanggal tidak ditemukan di database
 $start_date = $start_date_min ?: date('Y-m-d');
 $end_date   = $end_date_max ?: date('Y-m-d');

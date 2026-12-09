@@ -870,7 +870,7 @@ $extraHead = '
                                 <i class="fas fa-magic"></i>
                                 <span id="labelToggleManage">Edit Data</span>
                             </button>
-                            <button type="button" onclick="addPreparationRow()" class="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] rounded font-medium transition">
+                            <button type="button" onclick="addPreparationRow(null, true)" class="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] rounded font-medium transition">
                                 <i class="fas fa-plus mr-1"></i> Add Row
                             </button>
                         </div>
@@ -884,7 +884,7 @@ $extraHead = '
 
                 <!-- 2. FASE 2: PROJECT EXECUTION -->
                 <div class="mb-5 border border-slate-800 rounded-xl p-3 sm:p-4 bg-slate-950/40">
-                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 mb-3">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
                         <div>
                             <h4 class="text-xs font-bold text-cyan-400 uppercase tracking-wide flex items-center gap-1.5 flex-wrap">
                                 <i class="fas fa-tasks"></i> 
@@ -893,9 +893,14 @@ $extraHead = '
                                     <span id="totalSelectedCount">0</span> entries selected
                                 </span>
                             </h4>
-                            <p class="text-[10px] sm:text-[11px] text-slate-400 mt-0.5">Daily activities that are checked from the table</p>
+                            <p class="text-[10px] sm:text-[11px] text-slate-400 mt-0.5">All other selected categories or manual execution entries</p>
                         </div>
-                        <span class="text-[10px] sm:text-[11px] text-cyan-400 font-mono">Adjust weight % & status</span>
+                        <div class="flex items-center gap-2">
+                            <span class="text-[10px] sm:text-[11px] text-cyan-400 font-mono hidden sm:inline">Adjust weight % & status</span>
+                            <button type="button" onclick="addExecutionRow(null, true)" class="px-2.5 py-1 bg-cyan-600 hover:bg-cyan-500 text-white text-[11px] rounded font-medium transition">
+                                <i class="fas fa-plus mr-1"></i> Add Row
+                            </button>
+                        </div>
                     </div>
                     <div class="max-h-56 overflow-y-auto border border-slate-800/80 rounded-xl bg-slate-950/60 p-2 space-y-2" id="selectedActivitiesList">
                         <!-- Item baris akan dirender via JavaScript -->
@@ -1231,251 +1236,379 @@ $extraHead = '
         });
 
         var isManageModeActive = false;
+
         // --- H. FUNGSI GENERATOR LAPORAN (PROJECT PREPARATION & EXECUTION) ---
-        function openProjectReportModal() {
-            isManageModeActive = false;
-            const btnManage = document.getElementById('btnToggleManage');
-            if (btnManage) {
-                btnManage.className = "px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-cyan-400 text-[11px] rounded font-medium border border-slate-700 transition flex items-center gap-1.5";
-                btnManage.innerHTML = `<i class="fas fa-magic"></i> <span id="labelToggleManage">Edit Data</span>`;
-            }
-            
-            const checkedItems = document.querySelectorAll('.report-item-check:checked');
-            if (checkedItems.length === 0) {
-                Swal.fire({
-                    icon: 'warning',
-                    title: 'Select Reports',
-                    text: 'At least one report to generate the project report.',
-                    background: '#0f172a',
-                    color: '#fff'
-                });
-                return;
-            }
+function openProjectReportModal() {
+    isManageModeActive = false;
+    const btnManage = document.getElementById('btnToggleManage');
+    if (btnManage) {
+        btnManage.className = "px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-cyan-400 text-[11px] rounded font-medium border border-slate-700 transition flex items-center gap-1.5";
+        btnManage.innerHTML = `<i class="fas fa-magic"></i> <span id="labelToggleManage">Edit Data</span>`;
+    }
+    
+    // Tidak lagi memblokir jika checkedItems.length === 0
+    const checkedItems = document.querySelectorAll('.report-item-check:checked');
 
-            const prepContainer = document.getElementById('prepContainer');
-            const execContainer = document.getElementById('selectedActivitiesList');
-            if (prepContainer) prepContainer.innerHTML = '';
-            if (execContainer) execContainer.innerHTML = '';
+    const prepContainer = document.getElementById('prepContainer');
+    const execContainer = document.getElementById('selectedActivitiesList');
+    if (prepContainer) prepContainer.innerHTML = '';
+    if (execContainer) execContainer.innerHTML = '';
 
-            const selectedIds = [];
-            let firstMachine = '';
-            let firstPlant = '';
-            const picList = [];
+    const selectedIds = [];
+    let firstMachine = '';
+    let firstPlant = '';
+    const picList = [];
 
-            // Struktur penampung sementara untuk pembagian bobot otomatis
-            const parsedPrepItems = [];
-            const parsedExecItems = [];
+    const parsedPrepItems = [];
+    const parsedExecItems = [];
 
-            // 1. Ekstrak Data Checkbox
-            checkedItems.forEach((cb, index) => {
-                const currentId = cb.value;
-                if (currentId) selectedIds.push(currentId);
+    // 1. Ekstrak Data Checkbox (Jika ada yang dicentang)
+    checkedItems.forEach((cb, index) => {
+        const currentId = cb.value;
+        if (currentId) selectedIds.push(currentId);
 
-                if (index === 0) {
-                    firstMachine = cb.getAttribute('data-machine') || '';
-                    firstPlant = cb.getAttribute('data-plant') || '';
-                }
-
-                // Kumpulkan PIC Unik untuk info global header
-                const rawPic = cb.getAttribute('data-pic') || '';
-                if (rawPic) {
-                    rawPic.split(',').forEach(name => {
-                        const clean = name.trim();
-                        if (clean && !picList.includes(clean)) {
-                            picList.push(clean);
-                        }
-                    });
-                }
-
-                const startDate = cb.getAttribute('data-date') || '';
-                const endDate = cb.getAttribute('data-end-date') || startDate;
-                const itemNotes = cb.getAttribute('data-notes') || '-';
-                const rawAction = (cb.getAttribute('data-action') || '').trim();
-                const rawProblem = (cb.getAttribute('data-problem') || '').trim();
-                const category = (cb.getAttribute('data-category') || '').trim();
-                const isPrep = (category === 'Project Preparation');
-
-                // Hitung durasi hari: (endDate - startDate) + 1 hari
-                let calculatedDays = 1;
-                if (startDate && endDate) {
-                    const d1 = new Date(startDate);
-                    const d2 = new Date(endDate);
-                    const diffTime = d2.getTime() - d1.getTime();
-                    calculatedDays = Math.max(1, Math.round(diffTime / (1000 * 60 * 60 * 24)) + 1);
-                }
-
-                // Parser Pemotong Teks Berdasarkan Nomor / Enter
-                let items = [];
-                const textToParse = rawAction || rawProblem;
-
-                if (/\d+[\.\)]/.test(textToParse)) {
-                    items = textToParse.split(/(?:^|\r?\n|\s+)(?=\d+[\.\)])/)
-                        .map(item => item.replace(/^\d+[\.\)]\s*/, '').trim())
-                        .filter(item => item.length > 0);
-                } else {
-                    items = textToParse.split(/\r?\n/)
-                        .map(l => l.replace(/^[-*•]\s*/, '').trim())
-                        .filter(l => l.length > 0);
-                }
-
-                if (items.length === 0) {
-                    items = [textToParse || 'Activity Log'];
-                }
-
-                items.forEach(actionText => {
-                    const itemObj = {
-                        reportId: currentId,
-                        activity: actionText,
-                        startDate: startDate,
-                        endDate: endDate,
-                        days: calculatedDays,
-                        notes: itemNotes
-                    };
-
-                    if (isPrep) {
-                        parsedPrepItems.push(itemObj);
-                    } else {
-                        parsedExecItems.push(itemObj);
-                    }
-                });
-            }); // <-- checkedItems selesai di sini
-
-            // --- URUTKAN DARI TANGGAL TERLAMA KE TERBARU (KRONOLOGIS) ---
-            const sortByDateAsc = (a, b) => new Date(a.startDate) - new Date(b.startDate);
-            parsedPrepItems.sort(sortByDateAsc);
-            parsedExecItems.sort(sortByDateAsc);
-
-            // 2. Hitung Bobot Rata Agar Genap 18% & 82% (Total Tepat 100%)
-            function distributeWeight(totalWeight, count) {
-                if (count === 0) return [];
-                const base = Math.floor(totalWeight / count);
-                const remainder = totalWeight % count;
-                const result = new Array(count).fill(base);
-                for (let i = 0; i < remainder; i++) {
-                    result[i] += 1;
-                }
-                return result;
-            }
-
-            const prepWeights = distributeWeight(18, parsedPrepItems.length);
-            const execWeights = distributeWeight(82, parsedExecItems.length);
-
-            // 3. Render Wadah 1: Project Preparation (Cukup 1 kali)
-            parsedPrepItems.forEach((item, idx) => {
-                addPreparationRow({
-                    activity: item.activity,
-                    progress: prepWeights[idx] || 0,
-                    start_date: item.startDate,
-                    end_date: item.endDate,
-                    days: item.days,
-                    status: 'OK',
-                    notes: item.notes
-                });
-            });
-
-            // 4. Render Wadah 2: Project Execution
-            parsedExecItems.forEach((item, idx) => {
-                if (!execContainer) return;
-                const rowId = 'exec_' + Date.now() + Math.random().toString(36).substring(2, 6);
-                const row = document.createElement('div');
-                row.id = `row_${rowId}`;
-                row.className = 'p-2.5 bg-slate-900/90 border border-slate-800 rounded-lg text-xs transition';
-
-                const progress = execWeights[idx] || 0;
-
-                row.innerHTML = `
-                    <!-- MODE RINGKAS (DEFAULT VIEW) -->
-                    <div id="view_${rowId}" class="flex items-center justify-between gap-3">
-                        <div class="flex-1 min-w-0 flex items-center gap-2">
-                            <span class="font-mono text-cyan-400 font-semibold text-[11px] shrink-0">${progress}%</span>
-                            <span id="label_act_${rowId}" class="text-slate-200 truncate font-medium" title="${item.activity}">${item.activity}</span>
-                        </div>
-                        
-                        <div class="flex items-center gap-2.5 shrink-0">
-                            <span class="text-[11px] font-mono text-slate-400 bg-slate-950 px-2 py-0.5 rounded border border-slate-800">
-                                ${item.startDate} s/d ${item.endDate} (${item.days}d)
-                            </span>
-                            <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-                                OK
-                            </span>
-                            <span class="text-[11px] text-slate-400 bg-slate-950 px-2 py-0.5 rounded border border-slate-800 max-w-[120px] truncate" title="${item.notes}">
-                                ${item.notes}
-                            </span>
-
-                            <!-- Action Button (Hanya class hidden tanpa flex) -->
-                            <div class="row-actions hidden items-center gap-1 border-l border-slate-800 pl-2">
-                                <button type="button" onclick="toggleRowEdit('${rowId}')" class="p-1 text-cyan-400 hover:text-cyan-300 transition" title="Edit Baris">
-                                    <i class="fas fa-pencil-alt"></i>
-                                </button>
-                                <button type="button" onclick="document.getElementById('row_${rowId}').remove()" class="p-1 text-rose-400 hover:text-rose-300 transition" title="Hapus">
-                                    <i class="fas fa-trash-alt"></i>
-                                </button>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- MODE EDIT INTERAKTIF (AWALNYA TERSEMBUNYI) -->
-                    <div id="edit_${rowId}" class="hidden flex flex-col lg:flex-row items-start lg:items-center justify-between gap-2 pt-1">
-                        <div class="flex-1 min-w-0 w-full">
-                            <input type="text" name="exec_activity[${item.reportId}][]" value="${item.activity.replace(/"/g, '&quot;')}" required
-                                oninput="document.getElementById('label_act_${rowId}').innerText = this.value"
-                                class="w-full bg-slate-950 border border-slate-700 focus:border-cyan-500 rounded px-2.5 py-1 text-slate-200 text-xs focus:outline-none">
-                        </div>
-                        <div class="flex items-center gap-1.5 shrink-0 w-full lg:w-auto">
-                            <div class="flex items-center gap-1 bg-slate-950 border border-slate-700 rounded px-2 py-0.5">
-                                <input type="date" id="exec_start_${rowId}" name="exec_start_date[${item.reportId}][]" value="${item.startDate}" required
-                                    onchange="updateExecDuration('${rowId}')"
-                                    class="w-[115px] bg-transparent text-cyan-400 font-mono text-[11px] focus:outline-none cursor-pointer">
-                                <span class="text-slate-500 text-[10px]">-</span>
-                                <input type="date" id="exec_end_${rowId}" name="exec_end_date[${item.reportId}][]" value="${item.endDate}" required
-                                    onchange="updateExecDuration('${rowId}')"
-                                    class="w-[115px] bg-transparent text-cyan-400 font-mono text-[11px] focus:outline-none cursor-pointer">
-                            </div>
-                            <input type="hidden" id="exec_days_${rowId}" name="exec_days[${item.reportId}][]" value="${item.days}">
-                        </div>
-                        <div class="flex items-center gap-2 shrink-0">
-                            <div class="flex items-center gap-1 bg-slate-950 border border-slate-700 rounded px-1.5 py-0.5">
-                                <input type="number" name="exec_progress[${item.reportId}][]" value="${progress}" min="0" max="100" 
-                                    class="w-8 bg-transparent text-center text-white text-[11px] focus:outline-none">
-                                <span class="text-slate-400 text-[10px]">%</span>
-                            </div>
-                            <select name="exec_status[${item.reportId}][]" class="bg-slate-950 border border-slate-700 rounded px-2 py-1 text-slate-300 text-[11px] focus:outline-none">
-                                <option value="OK">OK</option>
-                                <option value="B.OK">B.OK</option>
-                            </select>
-                            <input type="text" name="exec_notes[${item.reportId}][]" value="${item.notes.replace(/"/g, '&quot;')}" placeholder="Notes..."
-                                class="w-24 bg-slate-950 border border-slate-700 rounded px-2 py-1 text-slate-300 text-xs focus:outline-none">
-                            
-                            <button type="button" onclick="toggleRowEdit('${rowId}')" class="px-2 py-1 bg-cyan-600 hover:bg-cyan-500 text-white rounded text-[10px] font-semibold" title="Finish Edit">
-                                OK
-                            </button>
-                        </div>
-                    </div>
-                `;
-                execContainer.appendChild(row);
-                updateExecDuration(rowId);
-            });
-
-            // Set Data ke Input Global Modal
-            const hiddenIds = document.getElementById('report_selected_ids');
-            if (hiddenIds) hiddenIds.value = selectedIds.join(',');
-
-            const countLabel = document.getElementById('totalSelectedCount');
-            if (countLabel) countLabel.innerText = checkedItems.length;
-
-            const machineInput = document.getElementById('modal_machine_name');
-            if (machineInput) machineInput.value = firstMachine;
-
-            const plantInput = document.getElementById('modal_plant_name');
-            if (plantInput) plantInput.value = firstPlant;
-
-            const prepInput = document.getElementById('modal_prepared_by');
-            if (prepInput) {
-                prepInput.value = picList.length > 0 ? picList.join(', ') : 'Danang Widya Pratama';
-            }
-
-            openModal('modalProjectReport');
+        if (index === 0) {
+            firstMachine = cb.getAttribute('data-machine') || '';
+            firstPlant = cb.getAttribute('data-plant') || '';
         }
+
+        const rawPic = cb.getAttribute('data-pic') || '';
+        if (rawPic) {
+            rawPic.split(',').forEach(name => {
+                const clean = name.trim();
+                if (clean && !picList.includes(clean)) {
+                    picList.push(clean);
+                }
+            });
+        }
+
+        const startDate = cb.getAttribute('data-date') || '';
+        const endDate = cb.getAttribute('data-end-date') || startDate;
+        const itemNotes = cb.getAttribute('data-notes') || '-';
+        const rawAction = (cb.getAttribute('data-action') || '').trim();
+        const rawProblem = (cb.getAttribute('data-problem') || '').trim();
+        const category = (cb.getAttribute('data-category') || '').trim();
+        
+        // Hanya kategori "Project Preparation" yang masuk wadah 1, sisanya semua masuk wadah 2 (Execution)
+        const isPrep = (category === 'Project Preparation');
+
+        let calculatedDays = 1;
+        if (startDate && endDate) {
+            const d1 = new Date(startDate);
+            const d2 = new Date(endDate);
+            const diffTime = d2.getTime() - d1.getTime();
+            calculatedDays = Math.max(1, Math.round(diffTime / (1000 * 60 * 60 * 24)) + 1);
+        }
+
+        let items = [];
+        const textToParse = rawAction || rawProblem;
+
+        if (/\d+[\.\)]/.test(textToParse)) {
+            items = textToParse.split(/(?:^|\r?\n|\s+)(?=\d+[\.\)])/)
+                .map(item => item.replace(/^\d+[\.\)]\s*/, '').trim())
+                .filter(item => item.length > 0);
+        } else {
+            items = textToParse.split(/\r?\n/)
+                .map(l => l.replace(/^[-*•]\s*/, '').trim())
+                .filter(l => l.length > 0);
+        }
+
+        if (items.length === 0) {
+            items = [textToParse || 'Activity Log'];
+        }
+
+        items.forEach(actionText => {
+            const itemObj = {
+                reportId: currentId,
+                activity: actionText,
+                startDate: startDate,
+                endDate: endDate,
+                days: calculatedDays,
+                notes: itemNotes
+            };
+
+            if (isPrep) {
+                parsedPrepItems.push(itemObj);
+            } else {
+                parsedExecItems.push(itemObj);
+            }
+        });
+    });
+
+    // Urutkan kronologis dari tanggal terlama ke terbaru
+    const sortByDateAsc = (a, b) => new Date(a.startDate) - new Date(b.startDate);
+    parsedPrepItems.sort(sortByDateAsc);
+    parsedExecItems.sort(sortByDateAsc);
+
+    // 2. Hitung Bobot Rata (18% Preparation, 82% Execution — atau 100% Execution jika Prep kosong)
+    function distributeWeight(totalWeight, count) {
+        if (count === 0) return [];
+        const base = Math.floor(totalWeight / count);
+        const remainder = totalWeight % count;
+        const result = new Array(count).fill(base);
+        for (let i = 0; i < remainder; i++) {
+            result[i] += 1;
+        }
+        return result;
+    }
+
+    const prepTotalTarget = parsedPrepItems.length > 0 ? 18 : 0;
+    const execTotalTarget = parsedExecItems.length > 0 ? (100 - prepTotalTarget) : 0;
+
+    const prepWeights = distributeWeight(prepTotalTarget, parsedPrepItems.length);
+    const execWeights = distributeWeight(execTotalTarget, parsedExecItems.length);
+
+    // 3. Render Wadah 1: Project Preparation
+    parsedPrepItems.forEach((item, idx) => {
+        addPreparationRow({
+            activity: item.activity,
+            progress: prepWeights[idx] || 0,
+            start_date: item.startDate,
+            end_date: item.endDate,
+            days: item.days,
+            status: 'OK',
+            notes: item.notes
+        }, false);
+    });
+
+    // 4. Render Wadah 2: Project Execution
+    parsedExecItems.forEach((item, idx) => {
+        addExecutionRow({
+            reportId: item.reportId,
+            activity: item.activity,
+            progress: execWeights[idx] || 0,
+            start_date: item.startDate,
+            end_date: item.endDate,
+            days: item.days,
+            status: 'OK',
+            notes: item.notes
+        }, false);
+    });
+
+    // Set Data ke Input Global Modal
+    const hiddenIds = document.getElementById('report_selected_ids');
+    if (hiddenIds) hiddenIds.value = selectedIds.join(',');
+
+    const countLabel = document.getElementById('totalSelectedCount');
+    if (countLabel) countLabel.innerText = checkedItems.length;
+
+    const machineInput = document.getElementById('modal_machine_name');
+    if (machineInput) machineInput.value = firstMachine;
+
+    const plantInput = document.getElementById('modal_plant_name');
+    if (plantInput) plantInput.value = firstPlant;
+
+    const prepInput = document.getElementById('modal_prepared_by');
+    if (prepInput) {
+        const defaultPic = <?php echo json_encode(!empty($my_name) ? $my_name : 'Automation Team'); ?>;
+        prepInput.value = picList.length > 0 ? picList.join(', ') : defaultPic;
+    }
+
+    openModal('modalProjectReport');
+}
+
+function addPreparationRow(data = null, startInEditMode = false) {
+    const prepContainer = document.getElementById('prepContainer');
+    if (!prepContainer) return;
+
+    const todayStr = new Date().toISOString().split('T')[0];
+    const rowId = 'prep_' + Date.now() + Math.random().toString(36).substring(2, 6);
+    const row = document.createElement('div');
+    row.id = `row_${rowId}`;
+    row.className = 'p-2.5 bg-slate-900/90 border border-slate-800 rounded-lg text-xs transition';
+
+    const activity  = data?.activity || '';
+    const progress  = data?.progress ?? 0;
+    const status    = data?.status || 'OK';
+    const notes     = data?.notes || '-';
+    const startDate = data?.start_date || todayStr;
+    const endDate   = data?.end_date || startDate;
+    const days      = data?.days || 1;
+
+    const viewHiddenClass = startInEditMode ? 'hidden' : '';
+    const editHiddenClass = startInEditMode ? '' : 'hidden';
+    const actionFlexClass = isManageModeActive ? 'flex' : 'hidden';
+
+    row.innerHTML = `
+        <!-- MODE RINGKAS -->
+        <div id="view_${rowId}" class="${viewHiddenClass} flex items-center justify-between gap-3">
+            <div class="flex-1 min-w-0 flex items-center gap-2">
+                <span id="label_prog_${rowId}" class="font-mono text-emerald-400 font-semibold text-[11px] shrink-0">${progress}%</span>
+                <span id="label_act_${rowId}" class="text-slate-200 truncate font-medium" title="${activity}">${activity || '(Belum diisi)'}</span>
+            </div>
+            
+            <div class="flex items-center gap-2.5 shrink-0">
+                <span id="label_date_${rowId}" class="text-[11px] font-mono text-slate-400 bg-slate-950 px-2 py-0.5 rounded border border-slate-800">
+                    ${startDate} s/d ${endDate} (${days}d)
+                </span>
+                <span id="label_stat_${rowId}" class="text-[10px] font-semibold px-1.5 py-0.5 rounded ${status === 'OK' ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20' : 'bg-rose-500/10 text-rose-400 border border-rose-500/20'}">
+                    ${status}
+                </span>
+                <span id="label_note_${rowId}" class="text-[11px] text-slate-400 bg-slate-950 px-2 py-0.5 rounded border border-slate-800 max-w-[120px] truncate" title="${notes}">
+                    ${notes}
+                </span>
+
+                <div class="row-actions ${actionFlexClass} items-center gap-1 border-l border-slate-800 pl-2">
+                    <button type="button" onclick="toggleRowEdit('${rowId}')" class="p-1 text-cyan-400 hover:text-cyan-300 transition" title="Edit Baris">
+                        <i class="fas fa-pencil-alt"></i>
+                    </button>
+                    <button type="button" onclick="document.getElementById('row_${rowId}').remove()" class="p-1 text-rose-400 hover:text-rose-300 transition" title="Hapus">
+                        <i class="fas fa-trash-alt"></i>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- MODE EDIT INTERAKTIF -->
+        <div id="edit_${rowId}" class="${editHiddenClass} flex flex-col lg:flex-row items-start lg:items-center justify-between gap-2 pt-1">
+            <div class="flex-1 min-w-0 w-full">
+                <input type="text" name="prep_activity[]" value="${activity.replace(/"/g, '&quot;')}" required placeholder="Contoh: Survey & Pembuatan BOM..."
+                    oninput="document.getElementById('label_act_${rowId}').innerText = this.value || '(Belum diisi)'"
+                    class="w-full bg-slate-950 border border-slate-700 focus:border-cyan-500 rounded px-2.5 py-1 text-slate-200 text-xs focus:outline-none">
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0 w-full lg:w-auto">
+                <div class="flex items-center gap-1 bg-slate-950 border border-slate-700 rounded px-2 py-0.5">
+                    <input type="date" id="prep_start_${rowId}" name="prep_start_date[]" value="${startDate}" required
+                        onchange="updatePrepDuration('${rowId}')"
+                        class="w-[115px] bg-transparent text-cyan-400 font-mono text-[11px] focus:outline-none cursor-pointer">
+                    <span class="text-slate-500 text-[10px]">-</span>
+                    <input type="date" id="prep_end_${rowId}" name="prep_end_date[]" value="${endDate}" required
+                        onchange="updatePrepDuration('${rowId}')"
+                        class="w-[115px] bg-transparent text-cyan-400 font-mono text-[11px] focus:outline-none cursor-pointer">
+                </div>
+                <input type="hidden" id="prep_days_${rowId}" name="prep_days[]" value="${days}">
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+                <div class="flex items-center gap-1 bg-slate-950 border border-slate-700 rounded px-1.5 py-0.5">
+                    <input type="number" name="prep_progress[]" value="${progress}" min="0" max="100"
+                        oninput="document.getElementById('label_prog_${rowId}').innerText = (this.value || 0) + '%'"
+                        class="w-8 bg-transparent text-center text-white text-[11px] focus:outline-none">
+                    <span class="text-slate-400 text-[10px]">%</span>
+                </div>
+                <select name="prep_status[]" onchange="document.getElementById('label_stat_${rowId}').innerText = this.value"
+                    class="bg-slate-950 border border-slate-700 rounded px-2 py-1 text-slate-300 text-[11px] focus:outline-none">
+                    <option value="OK" ${status === 'OK' ? 'selected' : ''}>OK</option>
+                    <option value="B.OK" ${status === 'B.OK' ? 'selected' : ''}>B.OK</option>
+                </select>
+                <input type="text" name="prep_notes[]" value="${notes.replace(/"/g, '&quot;')}" placeholder="Notes..."
+                    oninput="document.getElementById('label_note_${rowId}').innerText = this.value || '-'"
+                    class="w-24 bg-slate-950 border border-slate-700 rounded px-2 py-1 text-slate-300 text-xs focus:outline-none">
+                
+                <button type="button" onclick="toggleRowEdit('${rowId}')" class="px-2 py-1 bg-emerald-600 hover:bg-emerald-500 text-white rounded text-[10px] font-semibold" title="Selesai Edit">
+                    OK
+                </button>
+                <button type="button" onclick="document.getElementById('row_${rowId}').remove()" class="p-1 text-rose-400 hover:text-rose-300 transition" title="Hapus Baris">
+                    <i class="fas fa-trash-alt"></i>
+                </button>
+            </div>
+        </div>
+    `;
+
+    prepContainer.appendChild(row);
+    updatePrepDuration(rowId);
+}
+
+function addExecutionRow(data = null, startInEditMode = false) {
+    const execContainer = document.getElementById('selectedActivitiesList');
+    if (!execContainer) return;
+
+    const todayStr = new Date().toISOString().split('T')[0];
+    const rowId = 'exec_' + Date.now() + Math.random().toString(36).substring(2, 6);
+    const row = document.createElement('div');
+    row.id = `row_${rowId}`;
+    row.className = 'p-2.5 bg-slate-900/90 border border-slate-800 rounded-lg text-xs transition';
+
+    const reportId  = data?.reportId || 'manual';
+    const activity  = data?.activity || '';
+    const progress  = data?.progress ?? 0;
+    const status    = data?.status || 'OK';
+    const notes     = data?.notes || '-';
+    const startDate = data?.start_date || todayStr;
+    const endDate   = data?.end_date || startDate;
+    const days      = data?.days || 1;
+
+    const viewHiddenClass = startInEditMode ? 'hidden' : '';
+    const editHiddenClass = startInEditMode ? '' : 'hidden';
+    const actionFlexClass = isManageModeActive ? 'flex' : 'hidden';
+
+    row.innerHTML = `
+        <!-- MODE RINGKAS -->
+        <div id="view_${rowId}" class="${viewHiddenClass} flex items-center justify-between gap-3">
+            <div class="flex-1 min-w-0 flex items-center gap-2">
+                <span id="label_prog_${rowId}" class="font-mono text-cyan-400 font-semibold text-[11px] shrink-0">${progress}%</span>
+                <span id="label_act_${rowId}" class="text-slate-200 truncate font-medium" title="${activity}">${activity || '(Belum diisi)'}</span>
+            </div>
+            
+            <div class="flex items-center gap-2.5 shrink-0">
+                <span id="label_date_${rowId}" class="text-[11px] font-mono text-slate-400 bg-slate-950 px-2 py-0.5 rounded border border-slate-800">
+                    ${startDate} s/d ${endDate} (${days}d)
+                </span>
+                <span id="label_stat_${rowId}" class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                    ${status}
+                </span>
+                <span id="label_note_${rowId}" class="text-[11px] text-slate-400 bg-slate-950 px-2 py-0.5 rounded border border-slate-800 max-w-[120px] truncate" title="${notes}">
+                    ${notes}
+                </span>
+
+                <div class="row-actions ${actionFlexClass} items-center gap-1 border-l border-slate-800 pl-2">
+                    <button type="button" onclick="toggleRowEdit('${rowId}')" class="p-1 text-cyan-400 hover:text-cyan-300 transition" title="Edit Baris">
+                        <i class="fas fa-pencil-alt"></i>
+                    </button>
+                    <button type="button" onclick="document.getElementById('row_${rowId}').remove()" class="p-1 text-rose-400 hover:text-rose-300 transition" title="Hapus">
+                        <i class="fas fa-trash-alt"></i>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- MODE EDIT INTERAKTIF -->
+        <div id="edit_${rowId}" class="${editHiddenClass} flex flex-col lg:flex-row items-start lg:items-center justify-between gap-2 pt-1">
+            <div class="flex-1 min-w-0 w-full">
+                <input type="text" name="exec_activity[${reportId}][]" value="${activity.replace(/"/g, '&quot;')}" required placeholder="Contoh: Instalasi Panel & Wiring..."
+                    oninput="document.getElementById('label_act_${rowId}').innerText = this.value || '(Belum diisi)'"
+                    class="w-full bg-slate-950 border border-slate-700 focus:border-cyan-500 rounded px-2.5 py-1 text-slate-200 text-xs focus:outline-none">
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0 w-full lg:w-auto">
+                <div class="flex items-center gap-1 bg-slate-950 border border-slate-700 rounded px-2 py-0.5">
+                    <input type="date" id="exec_start_${rowId}" name="exec_start_date[${reportId}][]" value="${startDate}" required
+                        onchange="updateExecDuration('${rowId}')"
+                        class="w-[115px] bg-transparent text-cyan-400 font-mono text-[11px] focus:outline-none cursor-pointer">
+                    <span class="text-slate-500 text-[10px]">-</span>
+                    <input type="date" id="exec_end_${rowId}" name="exec_end_date[${reportId}][]" value="${endDate}" required
+                        onchange="updateExecDuration('${rowId}')"
+                        class="w-[115px] bg-transparent text-cyan-400 font-mono text-[11px] focus:outline-none cursor-pointer">
+                </div>
+                <input type="hidden" id="exec_days_${rowId}" name="exec_days[${reportId}][]" value="${days}">
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+                <div class="flex items-center gap-1 bg-slate-950 border border-slate-700 rounded px-1.5 py-0.5">
+                    <input type="number" name="exec_progress[${reportId}][]" value="${progress}" min="0" max="100"
+                        oninput="document.getElementById('label_prog_${rowId}').innerText = (this.value || 0) + '%'"
+                        class="w-8 bg-transparent text-center text-white text-[11px] focus:outline-none">
+                    <span class="text-slate-400 text-[10px]">%</span>
+                </div>
+                <select name="exec_status[${reportId}][]" onchange="document.getElementById('label_stat_${rowId}').innerText = this.value"
+                    class="bg-slate-950 border border-slate-700 rounded px-2 py-1 text-slate-300 text-[11px] focus:outline-none">
+                    <option value="OK" ${status === 'OK' ? 'selected' : ''}>OK</option>
+                    <option value="B.OK" ${status === 'B.OK' ? 'selected' : ''}>B.OK</option>
+                </select>
+                <input type="text" name="exec_notes[${reportId}][]" value="${notes.replace(/"/g, '&quot;')}" placeholder="Notes..."
+                    oninput="document.getElementById('label_note_${rowId}').innerText = this.value || '-'"
+                    class="w-24 bg-slate-950 border border-slate-700 rounded px-2 py-1 text-slate-300 text-xs focus:outline-none">
+                
+                <button type="button" onclick="toggleRowEdit('${rowId}')" class="px-2 py-1 bg-cyan-600 hover:bg-cyan-500 text-white rounded text-[10px] font-semibold" title="Finish Edit">
+                    OK
+                </button>
+                <button type="button" onclick="document.getElementById('row_${rowId}').remove()" class="p-1 text-rose-400 hover:text-rose-300 transition" title="Hapus Baris">
+                    <i class="fas fa-trash-alt"></i>
+                </button>
+            </div>
+        </div>
+    `;
+
+    execContainer.appendChild(row);
+    updateExecDuration(rowId);
+}
 
         function toggleGlobalEditMode() {
             isManageModeActive = !isManageModeActive;
@@ -1513,14 +1646,16 @@ $extraHead = '
             }
         }
 
-        // Helper Fungsi Durasi (Preparation & Execution)
         function updatePrepDuration(rowId) {
             const start = document.getElementById(`prep_start_${rowId}`);
             const end = document.getElementById(`prep_end_${rowId}`);
             const days = document.getElementById(`prep_days_${rowId}`);
+            const labelDate = document.getElementById(`label_date_${rowId}`);
             if (start && end && days && start.value && end.value) {
                 const diffDays = Math.ceil((new Date(end.value) - new Date(start.value)) / (1000 * 60 * 60 * 24)) + 1;
-                days.value = diffDays > 0 ? diffDays : 1;
+                const finalDays = diffDays > 0 ? diffDays : 1;
+                days.value = finalDays;
+                if (labelDate) labelDate.innerText = `${start.value} s/d ${end.value} (${finalDays}d)`;
             }
         }
 
@@ -1528,102 +1663,16 @@ $extraHead = '
             const start = document.getElementById(`exec_start_${rowId}`);
             const end = document.getElementById(`exec_end_${rowId}`);
             const days = document.getElementById(`exec_days_${rowId}`);
+            const labelDate = document.getElementById(`label_date_${rowId}`);
             if (start && end && days && start.value && end.value) {
                 const diffDays = Math.ceil((new Date(end.value) - new Date(start.value)) / (1000 * 60 * 60 * 24)) + 1;
-                days.value = diffDays > 0 ? diffDays : 1;
+                const finalDays = diffDays > 0 ? diffDays : 1;
+                days.value = finalDays;
+                if (labelDate) labelDate.innerText = `${start.value} s/d ${end.value} (${finalDays}d)`;
             }
         }
 
-        function addPreparationRow(data = null) {
-            const prepContainer = document.getElementById('prepContainer');
-            if (!prepContainer) return;
-
-            const rowId = 'prep_' + Date.now() + Math.random().toString(36).substring(2, 6);
-            const row = document.createElement('div');
-            row.id = `row_${rowId}`;
-            row.className = 'p-2.5 bg-slate-900/90 border border-slate-800 rounded-lg text-xs transition';
-
-            const activity  = data?.activity || '';
-            const progress  = data?.progress || 0;
-            const status    = data?.status || 'OK';
-            const notes     = data?.notes || '-';
-            const startDate = data?.start_date || '';
-            const endDate   = data?.end_date || startDate;
-            const days      = data?.days || 1;
-
-            row.innerHTML = `
-                <!-- MODE RINGKAS (DEFAULT VIEW) -->
-                <div id="view_${rowId}" class="flex items-center justify-between gap-3">
-                    <div class="flex-1 min-w-0 flex items-center gap-2">
-                        <span class="font-mono text-emerald-400 font-semibold text-[11px] shrink-0">${progress}%</span>
-                        <span id="label_act_${rowId}" class="text-slate-200 truncate font-medium" title="${activity}">${activity}</span>
-                    </div>
-                    
-                    <div class="flex items-center gap-2.5 shrink-0">
-                        <span class="text-[11px] font-mono text-slate-400 bg-slate-950 px-2 py-0.5 rounded border border-slate-800">
-                            ${startDate} s/d ${endDate} (${days}d)
-                        </span>
-                        <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded ${status === 'OK' ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20' : 'bg-rose-500/10 text-rose-400 border border-rose-500/20'}">
-                            ${status}
-                        </span>
-                        <span class="text-[11px] text-slate-400 bg-slate-950 px-2 py-0.5 rounded border border-slate-800 max-w-[120px] truncate" title="${notes}">
-                            ${notes}
-                        </span>
-
-                        <!-- Action Button -->
-                        <div class="row-actions hidden items-center gap-1 border-l border-slate-800 pl-2">
-                            <button type="button" onclick="toggleRowEdit('${rowId}')" class="p-1 text-cyan-400 hover:text-cyan-300 transition" title="Edit Baris">
-                                <i class="fas fa-pencil-alt"></i>
-                            </button>
-                            <button type="button" onclick="document.getElementById('row_${rowId}').remove()" class="p-1 text-rose-400 hover:text-rose-300 transition" title="Hapus">
-                                <i class="fas fa-trash-alt"></i>
-                            </button>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- MODE EDIT INTERAKTIF (AWALNYA TERSEMBUNYI) -->
-                <div id="edit_${rowId}" class="hidden flex flex-col lg:flex-row items-start lg:items-center justify-between gap-2 pt-1">
-                    <div class="flex-1 min-w-0 w-full">
-                        <input type="text" name="prep_activity[]" value="${activity.replace(/"/g, '&quot;')}" required
-                            oninput="document.getElementById('label_act_${rowId}').innerText = this.value"
-                            class="w-full bg-slate-950 border border-slate-700 focus:border-cyan-500 rounded px-2.5 py-1 text-slate-200 text-xs focus:outline-none">
-                    </div>
-                    <div class="flex items-center gap-1.5 shrink-0 w-full lg:w-auto">
-                        <div class="flex items-center gap-1 bg-slate-950 border border-slate-700 rounded px-2 py-0.5">
-                            <input type="date" id="prep_start_${rowId}" name="prep_start_date[]" value="${startDate}" required
-                                onchange="updatePrepDuration('${rowId}')"
-                                class="w-[115px] bg-transparent text-cyan-400 font-mono text-[11px] focus:outline-none cursor-pointer">
-                            <span class="text-slate-500 text-[10px]">-</span>
-                            <input type="date" id="prep_end_${rowId}" name="prep_end_date[]" value="${endDate}" required
-                                onchange="updatePrepDuration('${rowId}')"
-                                class="w-[115px] bg-transparent text-cyan-400 font-mono text-[11px] focus:outline-none cursor-pointer">
-                        </div>
-                        <input type="hidden" id="prep_days_${rowId}" name="prep_days[]" value="${days}">
-                    </div>
-                    <div class="flex items-center gap-2 shrink-0">
-                        <div class="flex items-center gap-1 bg-slate-950 border border-slate-700 rounded px-1.5 py-0.5">
-                            <input type="number" name="prep_progress[]" value="${progress}" min="0" max="100" 
-                                class="w-8 bg-transparent text-center text-white text-[11px] focus:outline-none">
-                            <span class="text-slate-400 text-[10px]">%</span>
-                        </div>
-                        <select name="prep_status[]" class="bg-slate-950 border border-slate-700 rounded px-2 py-1 text-slate-300 text-[11px] focus:outline-none">
-                            <option value="OK" ${status === 'OK' ? 'selected' : ''}>OK</option>
-                            <option value="B.OK" ${status === 'B.OK' ? 'selected' : ''}>B.OK</option>
-                        </select>
-                        <input type="text" name="prep_notes[]" value="${notes.replace(/"/g, '&quot;')}" placeholder="Notes..."
-                            class="w-24 bg-slate-950 border border-slate-700 rounded px-2 py-1 text-slate-300 text-xs focus:outline-none">
-                        
-                        <button type="button" onclick="toggleRowEdit('${rowId}')" class="px-2 py-1 bg-cyan-600 hover:bg-cyan-500 text-white rounded text-[10px] font-semibold" title="Selesai Edit">
-                            OK
-                        </button>
-                    </div>
-                </div>
-            `;
-
-            prepContainer.appendChild(row);
-        }
-
+        // Helper Fungsi Durasi (Preparation & Execution)
         // --- I. MODAL LIGHTBOX EVIDENCE ---
         function openEvidenceModal(fileUrl, fileName) {
             const modal = document.getElementById('modalViewEvidence');
